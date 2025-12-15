@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>光柵圖 (Lenticular)</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+            font-family: monospace;
+        }
+
+        #stage {
+            position: relative;
+            width: auto;
+            height: auto;
+            max-width: 100vw;
+            max-height: 100vh;
+        }
+
+        canvas {
+            display: block;
+            max-width: 100vw;
+            max-height: 100vh;
+            width: auto;
+            height: auto;
+            image-rendering: pixelated;
+        }
+
+        #barrier {
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        #composite {
+            z-index: 1;
+        }
+
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.3s;
+        }
+
+        #overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #startBtn {
+            padding: 16px 48px;
+            font-size: 16px;
+            background: #fff;
+            color: #000;
+            border: 2px solid #fff;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 2px;
+            font-family: monospace;
+        }
+
+        #startBtn:hover {
+            background: #000;
+            color: #fff;
+        }
+
+        /* UI Container - holds both buttons and settings */
+        #uiContainer {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 50;
+        }
+
+        /* Button Panel */
+        #buttonPanel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-btn {
+            padding: 12px 24px;
+            font-size: 14px;
+            background: #fff;
+            color: #000;
+            border: 2px solid #fff;
+            cursor: pointer;
+            font-family: monospace;
+            font-weight: bold;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: background 0.2s, color 0.2s;
+            width: 200px;
+            box-sizing: border-box;
+            text-align: left;
+        }
+
+        .control-btn:hover {
+            background: #000;
+            color: #fff;
+        }
+
+        .control-btn.active {
+            background: #000;
+            color: #fff;
+        }
+
+        .control-btn:focus {
+            outline: none;
+        }
+
+        .control-btn:active {
+            background: #000;
+            color: #fff;
+        }
+
+        /* Prevent sticky hover on mobile */
+        @media (hover: none) {
+            .control-btn:hover {
+                background: #fff;
+                color: #000;
+            }
+
+            /* But keep active state for settings button */
+            .control-btn.active {
+                background: #000;
+                color: #fff;
+            }
+
+            .control-btn:active {
+                background: #fff;
+                color: #000;
+            }
+        }
+
+        /* Settings Panel */
+        #settingsPanel {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+            background: rgba(0, 0, 0, 0.9);
+            margin-bottom: 8px;
+            width: 200px;
+        }
+
+        #settingsPanel.open {
+            max-height: 350px;
+        }
+
+        #settingsContent {
+            padding: 15px;
+            width: 170px;
+        }
+
+        #settingsPanel label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #fff;
+        }
+
+        #settingsPanel input[type="range"] {
+            width: 100%;
+            margin-bottom: 20px;
+            margin-top: 20px;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: #444;
+            outline: none;
+            border-radius: 3px;
+        }
+
+        /* Slider thumb - Chrome, Safari, Edge */
+        #settingsPanel input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            background: #fff;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+
+        /* Slider thumb - Firefox */
+        #settingsPanel input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            background: #fff;
+            cursor: pointer;
+            border-radius: 50%;
+            border: none;
+        }
+
+        /* Slider track - Firefox */
+        #settingsPanel input[type="range"]::-moz-range-track {
+            background: #444;
+            height: 6px;
+            border-radius: 3px;
+        }
+
+        .slider-value {
+            float: right;
+            font-weight: bold;
+        }
+
+        /* Hidden state for entire UI */
+        #uiContainer.hidden {
+            display: none;
+        }
+
+        /* About Modal */
+        #aboutModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        #aboutModal.open {
+            display: flex;
+        }
+
+        #aboutContent {
+            background: #000;
+            border: 2px solid #fff;
+            padding: 30px;
+            max-width: 400px;
+            font-family: monospace;
+            color: #fff;
+            margin: 20px;
+        }
+
+        #aboutContent h2 {
+            margin: 0 0 20px 0;
+            font-size: 20px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        #aboutContent p {
+            margin: 0 0 15px 0;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+
+        #aboutContent p:last-of-type {
+            margin-bottom: 20px;
+        }
+
+        #aboutContent a {
+            color: #fff;
+            text-decoration: underline;
+        }
+
+        #aboutContent a:hover {
+            color: #aaa;
+        }
+
+        #closeAbout {
+            padding: 10px 20px;
+            background: #fff;
+            color: #000;
+            border: 2px solid #fff;
+            cursor: pointer;
+            font-family: monospace;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            width: 100%;
+        }
+
+        #closeAbout:hover {
+            background: #000;
+            color: #fff;
+        }
+
+        /* Upload Modal */
+        #uploadModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+
+        #uploadModal.open {
+            display: flex;
+        }
+
+        #uploadContent {
+            background: #000;
+            border: 2px solid #fff;
+            padding: 30px;
+            max-width: 400px;
+            font-family: monospace;
+            color: #fff;
+            margin: 20px;
+        }
+
+        #uploadContent h2 {
+            margin: 0 0 15px 0;
+            font-size: 20px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .upload-warning {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px;
+            margin-bottom: 20px;
+            font-size: 12px;
+            line-height: 1.5;
+            border: 1px solid #fff;
+        }
+
+        .upload-slot {
+            margin-bottom: 20px;
+        }
+
+        .upload-slot label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .upload-slot input[type="file"] {
+            width: 100%;
+            padding: 8px;
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+            font-family: monospace;
+            font-size: 12px;
+            cursor: pointer;
+            box-sizing: border-box;
+        }
+
+        .upload-slot input[type="file"]::file-selector-button {
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 6px 12px;
+            font-family: monospace;
+            font-weight: bold;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+
+        .file-count {
+            font-size: 11px;
+            margin-top: 5px;
+            color: #aaa;
+        }
+
+        #imagePreview {
+            display: none;
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid #fff;
+        }
+
+        #imagePreview.show {
+            display: block;
+        }
+
+        #imagePreview h3 {
+            margin: 0 0 10px 0;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-align: center;
+        }
+
+        #previewGrid {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .preview-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .preview-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            color: #aaa;
+            letter-spacing: 1px;
+        }
+
+        .preview-thumb-container {
+            position: relative;
+        }
+
+        .preview-thumb {
+            width: 80px;
+            height: 80px;
+            object-fit: cover;
+            border: 2px solid #fff;
+            display: block;
+        }
+
+        .preview-arrows {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+        }
+
+        .arrow-btn {
+            background: #fff;
+            color: #000;
+            border: none;
+            width: 28px;
+            height: 28px;
+            cursor: pointer;
+            font-size: 14px;
+            font-family: monospace;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .arrow-btn:hover {
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+        }
+
+        .arrow-btn:disabled {
+            opacity: 0.2;
+            cursor: not-allowed;
+        }
+
+        /* Prevent sticky hover on arrow buttons for mobile */
+        @media (hover: none) {
+            .arrow-btn:hover {
+                background: #fff;
+                color: #000;
+                border: none;
+            }
+
+            .arrow-btn:active {
+                background: #fff;
+                color: #000;
+                border: none;
+            }
+        }
+
+        #uploadButtons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        #uploadButtons button {
+            flex: 1;
+            padding: 10px 20px;
+            background: #fff;
+            color: #000;
+            border: 2px solid #fff;
+            cursor: pointer;
+            font-family: monospace;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #uploadButtons button:hover {
+            background: #000;
+            color: #fff;
+        }
+
+        #uploadButtons button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="overlay">
+        <button id="startBtn">進入</button>
+    </div>
+
+    <div id="aboutModal">
+        <div id="aboutContent">
+            <h2>光柵圖 (Lenticular)</h2>
+            <p>數位重現那些隨著視角傾斜而變化的懷舊光柵貼紙效果。</p>
+            <p><strong>使用說明：</strong><br>
+                • 手機：左右傾斜裝置<br>
+                • 電腦：移動滑鼠<br>
+                • 點擊螢幕可顯示隱藏選單</p>
+            <p><strong>作者：</strong><br>
+                <a href="https://x.com/obtainer" target="_blank">@obtainer</a>
+            </p>
+            <p><strong>靈感來源：</strong><br>
+                <a href="https://x.com/kitasenjudesign/status/1625453194544578562" target="_blank">@kitasenjudesign</a>
+            </p>
+            <p><strong>原始碼：</strong><br>
+                <a href="https://github.com/obta1ner/lenticular" target="_blank">GitHub</a>
+            </p>
+            <button id="closeAbout">關閉</button>
+        </div>
+    </div>
+
+    <div id="uploadModal">
+        <div id="uploadContent">
+            <h2>上傳圖片</h2>
+            <div class="upload-warning">
+                ⚠ 請選擇剛好 3 張圖片。建議使用相同解析度的圖片效果最佳。若解析度不同，將裁切至最小圖片尺寸。
+            </div>
+            <div class="upload-slot">
+                <label>選擇 3 張圖片：</label>
+                <input type="file" id="imageFiles" accept="image/*" multiple>
+                <div class="file-count" id="fileCount">已選擇 0 個檔案</div>
+            </div>
+            <div id="imagePreview">
+                <h3>排序（對應傾斜方向）：</h3>
+                <div id="previewGrid">
+                    <div class="preview-item" data-position="0">
+                        <div class="preview-label">左</div>
+                        <div class="preview-thumb-container">
+                            <img class="preview-thumb" id="thumb0" alt="Image 1">
+                        </div>
+                        <div class="preview-arrows">
+                            <button class="arrow-btn" data-pos="0" data-dir="left" disabled>◄</button>
+                            <button class="arrow-btn" data-pos="0" data-dir="right">►</button>
+                        </div>
+                    </div>
+                    <div class="preview-item" data-position="1">
+                        <div class="preview-label">中</div>
+                        <div class="preview-thumb-container">
+                            <img class="preview-thumb" id="thumb1" alt="Image 2">
+                        </div>
+                        <div class="preview-arrows">
+                            <button class="arrow-btn" data-pos="1" data-dir="left">◄</button>
+                            <button class="arrow-btn" data-pos="1" data-dir="right">►</button>
+                        </div>
+                    </div>
+                    <div class="preview-item" data-position="2">
+                        <div class="preview-label">右</div>
+                        <div class="preview-thumb-container">
+                            <img class="preview-thumb" id="thumb2" alt="Image 3">
+                        </div>
+                        <div class="preview-arrows">
+                            <button class="arrow-btn" data-pos="2" data-dir="left">◄</button>
+                            <button class="arrow-btn" data-pos="2" data-dir="right" disabled>►</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="uploadButtons">
+                <button id="applyUpload" disabled>套用</button>
+                <button id="closeUpload">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="uiContainer">
+        <div id="settingsPanel">
+            <div id="settingsContent">
+                <label>
+                    網格寬度: <span id="gridWidthVal" class="slider-value">8</span>
+                    <input type="range" id="gridWidthSlider" min="5" max="100" value="8">
+                </label>
+                <label>
+                    列高度: <span id="rowHeightVal" class="slider-value">40</span>
+                    <input type="range" id="rowHeightSlider" min="40" max="100" value="40">
+                </label>
+                <label>
+                    列偏移: <span id="rowOffsetVal" class="slider-value">4</span>
+                    <input type="range" id="rowOffsetSlider" min="0" max="50" value="4">
+                </label>
+                <label>
+                    動畫速度: <span id="animSpeedVal" class="slider-value">1</span>
+                    <input type="range" id="animSpeedSlider" min="0.1" max="3" step="0.1" value="1">
+                </label>
+                <label>
+                    最大傾斜角度: <span id="maxAngleVal" class="slider-value">45</span>
+                    <input type="range" id="maxAngleSlider" min="5" max="90" value="45">
+                </label>
+            </div>
+        </div>
+
+        <div id="buttonPanel">
+            <a href="https://appfromape.com/" class="control-btn" style="text-decoration: none; display: block;">回到
+                appfromape</a>
+            <button class="control-btn" id="uploadBtn">上傳圖片</button>
+            <button class="control-btn" id="settingsBtn">設定</button>
+            <button class="control-btn" id="aboutBtn">關於</button>
+            <button class="control-btn" id="hideBtn">隱藏選單</button>
+        </div>
+    </div>
+
+    <div id="stage">
+        <canvas id="composite"></canvas>
+        <canvas id="barrier"></canvas>
+    </div>
+
+    <script>
+        const imageUrls = [
+            'images/programmer_ape_left.png',
+            'images/programmer_ape.png',
+            'images/programmer_ape_right.png',
+        ];
+
+        let gridWidth = 8;
+        let rowHeight = 40;
+        let rowOffset = 4;
+        let animSpeed = 1;
+        let maxAngle = 45;
+
+        const stage = document.getElementById('stage');
+        const cvsComposite = document.getElementById('composite');
+        const ctxComposite = cvsComposite.getContext('2d');
+        const cvsBarrier = document.getElementById('barrier');
+        const ctxBarrier = cvsBarrier.getContext('2d');
+
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('startBtn');
+        const uiContainer = document.getElementById('uiContainer');
+        const settingsPanel = document.getElementById('settingsPanel');
+
+        const uploadBtn = document.getElementById('uploadBtn');
+        const settingsBtn = document.getElementById('settingsBtn');
+        const aboutBtn = document.getElementById('aboutBtn');
+        const hideBtn = document.getElementById('hideBtn');
+        const aboutModal = document.getElementById('aboutModal');
+        const closeAbout = document.getElementById('closeAbout');
+        const uploadModal = document.getElementById('uploadModal');
+        const closeUpload = document.getElementById('closeUpload');
+        const applyUpload = document.getElementById('applyUpload');
+        const imageFiles = document.getElementById('imageFiles');
+        const fileCount = document.getElementById('fileCount');
+        const imagePreview = document.getElementById('imagePreview');
+
+        let selectedFiles = [];
+
+        const gridWidthSlider = document.getElementById('gridWidthSlider');
+        const rowHeightSlider = document.getElementById('rowHeightSlider');
+        const rowOffsetSlider = document.getElementById('rowOffsetSlider');
+        const animSpeedSlider = document.getElementById('animSpeedSlider');
+        const maxAngleSlider = document.getElementById('maxAngleSlider');
+        const gridWidthVal = document.getElementById('gridWidthVal');
+        const rowHeightVal = document.getElementById('rowHeightVal');
+        const rowOffsetVal = document.getElementById('rowOffsetVal');
+        const animSpeedVal = document.getElementById('animSpeedVal');
+        const maxAngleVal = document.getElementById('maxAngleVal');
+
+        let width = 800;
+        let height = 800;
+        let images = [];
+        let loadedCount = 0;
+        let currentProgress = 0;
+
+        let settingsOpen = false;
+
+        // Button event listeners
+        uploadBtn.addEventListener('click', () => {
+            uploadModal.classList.add('open');
+            // If files already selected, show preview again
+            if (selectedFiles.length === 3) {
+                showPreview();
+            }
+        });
+
+        settingsBtn.addEventListener('click', () => {
+            settingsOpen = !settingsOpen;
+            if (settingsOpen) {
+                settingsPanel.classList.add('open');
+                settingsBtn.classList.add('active');
+            } else {
+                settingsPanel.classList.remove('open');
+                settingsBtn.classList.remove('active');
+            }
+        });
+
+        aboutBtn.addEventListener('click', () => {
+            aboutModal.classList.add('open');
+        });
+
+        closeAbout.addEventListener('click', () => {
+            aboutModal.classList.remove('open');
+        });
+
+        // Click outside to close about modal
+        aboutModal.addEventListener('click', (e) => {
+            if (e.target === aboutModal) {
+                aboutModal.classList.remove('open');
+            }
+        });
+
+        closeUpload.addEventListener('click', () => {
+            uploadModal.classList.remove('open');
+        });
+
+        // Click outside to close upload modal
+        uploadModal.addEventListener('click', (e) => {
+            if (e.target === uploadModal) {
+                uploadModal.classList.remove('open');
+            }
+        });
+
+        // Check if exactly 3 files are selected
+        imageFiles.addEventListener('change', async () => {
+            const numFiles = imageFiles.files.length;
+            fileCount.textContent = `已選擇 ${numFiles} 個檔案`;
+
+            if (numFiles === 3) {
+                // Downscale large images before storing
+                const processedFiles = await Promise.all(
+                    Array.from(imageFiles.files).map(file => downscaleImage(file, 2000))
+                );
+                selectedFiles = processedFiles;
+                showPreview();
+                applyUpload.disabled = false;
+                fileCount.style.color = '#0f0';
+            } else {
+                selectedFiles = [];
+                imagePreview.classList.remove('show');
+                applyUpload.disabled = true;
+                fileCount.style.color = numFiles > 3 ? '#f00' : '#aaa';
+            }
+        });
+
+        async function downscaleImage(file, maxSize) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        // Check if resizing needed
+                        if (img.width <= maxSize && img.height <= maxSize) {
+                            resolve(file); // No resize needed
+                            return;
+                        }
+
+                        // Calculate new dimensions
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height) {
+                            if (width > maxSize) {
+                                height = Math.round((height * maxSize) / width);
+                                width = maxSize;
+                            }
+                        } else {
+                            if (height > maxSize) {
+                                width = Math.round((width * maxSize) / height);
+                                height = maxSize;
+                            }
+                        }
+
+                        // Create canvas and resize
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        // Convert back to blob/file
+                        canvas.toBlob((blob) => {
+                            const resizedFile = new File([blob], file.name, {
+                                type: file.type,
+                                lastModified: Date.now()
+                            });
+                            resolve(resizedFile);
+                        }, file.type);
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function showPreview() {
+            // Load thumbnails
+            selectedFiles.forEach((file, index) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    document.getElementById(`thumb${index}`).src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            // Setup arrow click handlers
+            document.querySelectorAll('.arrow-btn').forEach(btn => {
+                btn.onclick = () => {
+                    const pos = parseInt(btn.dataset.pos);
+                    const dir = btn.dataset.dir;
+
+                    if (dir === 'left' && pos > 0) {
+                        // Swap with left
+                        [selectedFiles[pos], selectedFiles[pos - 1]] =
+                            [selectedFiles[pos - 1], selectedFiles[pos]];
+                        showPreview();
+                    } else if (dir === 'right' && pos < 2) {
+                        // Swap with right
+                        [selectedFiles[pos], selectedFiles[pos + 1]] =
+                            [selectedFiles[pos + 1], selectedFiles[pos]];
+                        showPreview();
+                    }
+                };
+            });
+
+            imagePreview.classList.add('show');
+        }
+
+        applyUpload.addEventListener('click', () => {
+            if (selectedFiles.length !== 3) return;
+
+            // Load the uploaded images in current order
+            images = [null, null, null];
+            loadedCount = 0;
+
+            selectedFiles.forEach((file, index) => {
+                const img = new Image();
+                const reader = new FileReader();
+
+                reader.onload = (e) => {
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        images[index] = img;
+                        loadedCount++;
+                        if (loadedCount === 3) {
+                            init();
+                            uploadModal.classList.remove('open');
+                            imagePreview.classList.remove('show');
+                        }
+                    };
+                };
+
+                reader.readAsDataURL(file);
+            });
+        });
+
+        hideBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            uiContainer.classList.add('hidden');
+        });
+
+        // Click anywhere to show UI if hidden
+        document.body.addEventListener('click', (e) => {
+            // Don't trigger if clicking on modals or UI elements
+            if (uiContainer.classList.contains('hidden') &&
+                !aboutModal.classList.contains('open') &&
+                !uploadModal.classList.contains('open')) {
+                uiContainer.classList.remove('hidden');
+            }
+        });
+
+        // Slider event listeners
+        gridWidthSlider.addEventListener('input', (e) => {
+            gridWidth = parseInt(e.target.value);
+            gridWidthVal.textContent = gridWidth;
+            rebuild();
+        });
+
+        rowHeightSlider.addEventListener('input', (e) => {
+            rowHeight = parseInt(e.target.value);
+            rowHeightVal.textContent = rowHeight;
+            rebuild();
+        });
+
+        rowOffsetSlider.addEventListener('input', (e) => {
+            rowOffset = parseInt(e.target.value);
+            rowOffsetVal.textContent = rowOffset;
+            rebuild();
+        });
+
+        animSpeedSlider.addEventListener('input', (e) => {
+            animSpeed = parseFloat(e.target.value);
+            animSpeedVal.textContent = animSpeed.toFixed(1);
+        });
+
+        maxAngleSlider.addEventListener('input', (e) => {
+            maxAngle = parseInt(e.target.value);
+            maxAngleVal.textContent = maxAngle;
+        });
+
+        function rebuild() {
+            if (images.length === imageUrls.length && images[0].complete) {
+                createComposite();
+                createBarrier(currentProgress * gridWidth % gridWidth);
+            }
+        }
+
+        function preload() {
+            imageUrls.forEach(url => {
+                const img = new Image();
+                img.crossOrigin = "Anonymous";
+                img.src = url;
+                img.onload = () => {
+                    loadedCount++;
+                    if (loadedCount === imageUrls.length) init();
+                };
+                images.push(img);
+            });
+        }
+
+        function init() {
+            // Find smallest dimensions across all images
+            width = Math.min(...images.map(img => img.width));
+            height = Math.min(...images.map(img => img.height));
+
+            cvsComposite.width = width;
+            cvsComposite.height = height;
+            cvsBarrier.width = width;
+            cvsBarrier.height = height;
+
+            cvsComposite.style.position = 'relative';
+            cvsBarrier.style.position = 'absolute';
+            cvsBarrier.style.top = '0';
+            cvsBarrier.style.left = '0';
+
+            createComposite();
+            createBarrier(0);
+        }
+
+        function createComposite() {
+            ctxComposite.clearRect(0, 0, width, height);
+            const numImages = images.length;
+            const numStrips = Math.ceil(width / gridWidth) + 1;
+            const sliceWidth = gridWidth / numImages;
+            const numRows = Math.ceil(height / rowHeight);
+
+            for (let row = 0; row < numRows; row++) {
+                const y = row * rowHeight;
+                const xShift = (row % 2 === 0) ? 0 : rowOffset;
+
+                for (let i = -1; i < numStrips; i++) {
+                    const xBase = i * gridWidth + xShift;
+
+                    for (let j = 0; j < numImages; j++) {
+                        const img = images[j];
+                        const dx = xBase + (j * sliceWidth);
+
+                        // Center crop offset
+                        const offsetX = (img.width - width) / 2;
+                        const offsetY = (img.height - height) / 2;
+
+                        ctxComposite.drawImage(
+                            img,
+                            offsetX + dx, offsetY + y, sliceWidth, rowHeight,
+                            dx, y, sliceWidth, rowHeight
+                        );
+                    }
+                }
+            }
+        }
+
+        function createBarrier(offsetX) {
+            ctxBarrier.clearRect(0, 0, width, height);
+            ctxBarrier.fillStyle = "black";
+
+            const numImages = images.length;
+            const sliceWidth = gridWidth / numImages;
+            const barWidth = gridWidth - sliceWidth;
+            const totalBars = Math.ceil(width / gridWidth) + 2;
+            const numRows = Math.ceil(height / rowHeight);
+
+            for (let row = 0; row < numRows; row++) {
+                const y = row * rowHeight;
+                const xShift = (row % 2 === 0) ? 0 : rowOffset;
+
+                for (let i = -1; i < totalBars; i++) {
+                    let x = (i * gridWidth) + offsetX + xShift;
+                    ctxBarrier.fillRect(x, y, barWidth, rowHeight);
+                }
+            }
+        }
+
+        function update(progress) {
+            currentProgress = progress;
+            const shift = progress * gridWidth;
+            createBarrier(shift % gridWidth);
+        }
+
+        function handleOrientation(e) {
+            const gamma = e.gamma || 0;
+            const clampedGamma = Math.max(-maxAngle, Math.min(maxAngle, gamma));
+            let p = (clampedGamma + maxAngle) / (maxAngle * 2);
+            requestAnimationFrame(() => update(p * imageUrls.length * animSpeed));
+        }
+
+        function handleMouse(e) {
+            const p = e.clientX / window.innerWidth;
+            requestAnimationFrame(() => update(p * imageUrls.length * animSpeed));
+        }
+
+        preload();
+
+        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        if (!isTouch) {
+            overlay.classList.add('hidden');
+            window.addEventListener('mousemove', handleMouse);
+        } else {
+            startBtn.addEventListener('click', () => {
+                if (typeof DeviceOrientationEvent !== 'undefined' &&
+                    typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    DeviceOrientationEvent.requestPermission()
+                        .then(r => {
+                            if (r === 'granted') {
+                                window.addEventListener('deviceorientation', handleOrientation);
+                                overlay.classList.add('hidden');
+                            }
+                        });
+                } else {
+                    window.addEventListener('deviceorientation', handleOrientation);
+                    overlay.classList.add('hidden');
+                }
+            });
+        }
+    </script>
+</body>
+
+</html>
